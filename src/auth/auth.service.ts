@@ -8,12 +8,22 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { User } from 'src/user/entities/user.entity';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
+import { JwtService } from '@nestjs/jwt';
 @Injectable()
 export class AuthService {
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    private jwtService: JwtService,
   ) {}
+
+  createToken(payload: any, expiration: string) {
+    return this.jwtService.sign(payload, {
+      secret: process.env.JWT_SECRET,
+      expiresIn: expiration,
+    });
+  }
+
   async signin(body: AuthDto) {
     //find the user by email
     const user = await this.userRepository.findOne({
@@ -33,8 +43,23 @@ export class AuthService {
     if (!isMatch) {
       throw new BadRequestException('Invalid credentials');
     }
+
+    const expiresInMilliseconds = 24 * 60 * 60 * 1000;
+    const expiresAt = new Date(Date.now() + expiresInMilliseconds);
+
+    const accessToken = this.createToken(
+      {
+        email: user.email,
+        id: user.id,
+      },
+      '24h',
+    );
     //send back the user
-    return user;
+    return {
+      user,
+      access_token: accessToken,
+      expiresAt: expiresAt,
+    };
   }
 
   async signup(body: AuthDto) {
